@@ -1,101 +1,137 @@
-# 🦜🔗 RAG YouTube Chatbot Using LangChain
+# RAG YouTube Chatbot Using LangChain
 
-A powerful Retrieval-Augmented Generation (RAG) application that allows users to "chat" with any YouTube video. By simply providing a video URL, the system processes the transcript and lets you ask questions, receiving accurate answers based specifically on the video's content.
+- **What It Is:** A Retrieval-Augmented Generation (RAG) web application and LangChain reference pipeline built with Python, Streamlit, FAISS, Ollama, and Groq that enables context-grounded question answering over YouTube video transcripts.
+- **Why and What It Achieves:** Eliminates manual navigation of long-form video content and mitigates language model hallucinations by restricting response generation exclusively to semantically retrieved transcript segments, combining private local embedding computation with low-latency cloud LLM inference.
+- **How It Works:** Ingests English captions via `youtube-transcript-api`, splits transcripts with `RecursiveCharacterTextSplitter` (`chunk_size=1000`, `chunk_overlap=100`), indexes local `OllamaEmbeddings` (`mxbai-embed-large:latest`) into an in-memory FAISS vector store, and pipes retrieved context chunks into a LangChain Expression Language (LCEL) chain powered by `ChatGroq` (`openai/gpt-oss-120b`, `temperature=0.2`).
 
+---
 
-## 📖 Overview
+## Architecture and Pipeline
 
-This project leverages LangChain to orchestrate a RAG pipeline. It extracts transcripts from YouTube videos, chunks the text, creates vector embeddings, and stores them in a FAISS vector database. When a user asks a question, the system retrieves the most relevant context from the video and uses a Large Language Model (LLM) to generate a precise answer.
+The application implements a four-stage RAG pipeline across both the interactive Streamlit interface (`app.py`) and the step-by-step prototyping notebook (`RAG chatbot.ipynb`):
 
-## ✨ Key Features
+1. **Ingestion:** Extracts the YouTube video ID from a standard URL (`v=` query parameter) or raw ID and fetches English captions using `YouTubeTranscriptApi().fetch(video_id, languages=['en'])`. Segments are concatenated into a single transcript string.
+2. **Chunking and Indexing:** Splits the transcript into overlapping segments using `RecursiveCharacterTextSplitter` (`chunk_size=1000`, `chunk_overlap=100` in `app.py`; `chunk_size=1000` in `RAG chatbot.ipynb`). Each chunk is embedded locally via `OllamaEmbeddings` (`mxbai-embed-large:latest`) and stored in an in-memory `FAISS` vector index. In `app.py`, the vector store and message history persist across interactions within `st.session_state`.
+3. **Retrieval:** Queries the FAISS index via `vector_store.as_retriever()` using similarity search (`k=4` in the notebook pipeline) to fetch the most relevant transcript chunks for a user prompt.
+4. **Augmentation and Generation:** Formats retrieved chunks and the user question into a strict grounding `PromptTemplate` instructing the model to answer solely from the provided context. The prompt is executed through an LCEL pipeline (`prompt | llm` in `app.py`; `RunnableParallel` with `RunnablePassthrough`, `RunnableLambda`, and `StrOutputParser` in `RAG chatbot.ipynb`) using `ChatGroq` (`openai/gpt-oss-120b`, `temperature=0.2`).
 
-- **🎥 YouTube Transcript Loading:** Automatically fetches and processes captions from YouTube videos.
-- **🧠 Intelligent Text Splitting:** Uses recursive character splitting to maintain context across chunks.
-- **🔍 Vector Search:** Implements FAISS (Facebook AI Similarity Search) for high-speed, local similarity search.
-- **🤖 LLM Integration:** Supports integration with top-tier LLMs via OpenRouter or Google Gemini.
-- **💬 Interactive UI:** Built with Streamlit for a seamless, chat-like experience.
-- **💾 Session Memory:** Maintains conversation history within the session.
+---
 
-## 🛠️ Tech Stack
+## Tech Stack
 
-- **Language:** Python
-- **Orchestration:** LangChain
-- **Frontend:** Streamlit
-- **Vector Store:** FAISS
-- **Embeddings:** HuggingFace / OpenAI / Google Generative AI
-- **Utilities:** youtube-transcript-api, python-dotenv
+| Component | Technology / Package | Purpose |
+| :--- | :--- | :--- |
+| Language | Python 3.11 | Core runtime environment |
+| Web Interface | `streamlit` | Interactive chat UI and session state management |
+| Orchestration | `langchain`, `langchain-core`, `langchain-community`, `langchain-text-splitters` | RAG pipeline, prompt templates, and LCEL chains |
+| Embeddings | `langchain-ollama` (`mxbai-embed-large:latest`) | Local dense vector embedding generation via Ollama |
+| Vector Store | `faiss-cpu` | In-memory similarity search and indexing |
+| LLM Inference | `langchain-groq` (`openai/gpt-oss-120b`) | Cloud-hosted LLM inference via Groq API |
+| Transcript Extraction | `youtube-transcript-api` | Fetching YouTube video captions |
+| Configuration | `python-dotenv` | Loading environment variables from `.env` |
 
-## 🚀 Getting Started
+---
 
-Follow these instructions to set up the project on your local machine.
+## Repository Structure
 
-### Prerequisites
+```text
+.
+├── .devcontainer/
+│   └── devcontainer.json   # Python 3.11 Dev Container config with Streamlit on port 8501
+├── app.py                  # Streamlit RAG web application
+├── RAG chatbot.ipynb       # Step-by-step notebook walkthrough of the RAG and LCEL pipeline
+├── requirements.txt        # Pinned Python dependencies
+├── .gitignore              # Git ignore rules (.env, venv, caches)
+└── README.md               # Project documentation
+```
 
-- Python 3.8 or higher
-- Git
+---
 
-### Installation
+## Prerequisites
 
-#### 1. Clone the Repository
+- **Python:** Version 3.11 recommended (as configured in `.devcontainer/devcontainer.json`).
+- **Ollama:** Installed and running locally with the `mxbai-embed-large:latest` embedding model pulled.
+- **Groq API Key:** Required for `ChatGroq` inference.
+
+---
+
+## Setup and Installation
+
+### 1. Clone the Repository
 
 ```bash
 git clone https://github.com/RaunakSachdeva2004/RAG-Youtube-Chatbot-Using-Langchain.git
 cd RAG-Youtube-Chatbot-Using-Langchain
 ```
 
+### 2. Create and Activate a Virtual Environment
 
-## 2. Create a Virtual Environment (Recommended)
+**Windows (PowerShell / CMD):**
 
-### Windows
 ```bash
 python -m venv venv
 venv\Scripts\activate
 ```
 
-## 3. macOS/Linux
+**macOS / Linux:**
 
 ```bash
 python3 -m venv venv
 source venv/bin/activate
 ```
 
-## 3. Install Dependencies
+### 3. Install Dependencies
+
 ```bash
 pip install -r requirements.txt
 ```
 
-## 4. Set Up Environment Variables
-Create a .env file in the root directory of the project. You will need an API key for the LLM service you intend to use.
+### 4. Configure Local Embeddings (Ollama)
 
-### .env file content
+Ensure the Ollama service is running and pull the required embedding model:
 
-### If using OpenRouter
-OPENROUTER_API_KEY=your_openrouter_api_key_here
+```bash
+ollama pull mxbai-embed-large:latest
+```
 
-### If using Google Gemini
-GOOGLE_API_KEY=your_google_api_key_here
+### 5. Configure Environment Variables
 
+Create a `.env` file in the repository root and add your Groq API key:
 
+```env
+GROQ_API_KEY=your_groq_api_key_here
+```
 
-#### To use the Chatbot:
+---
 
-- Paste a valid YouTube video URL into the sidebar input field.
-- Click the "Process Video" button.
-- Wait for the system to download the transcript and build the vector index.
-- Once processing is complete, type your question in the chat input box and hit Enter!
+## Usage
 
-  ## 🧩 How It Works
-- Ingestion: The app uses YoutubeLoader to get the transcript of the video.
+### Running the Streamlit Application
 
-- Splitting: The transcript is divided into smaller chunks using RecursiveCharacterTextSplitter to fit within the LLM's context window.
+Start the local web server:
 
-- Embedding: These chunks are converted into numerical vectors (embeddings).
+```bash
+streamlit run app.py
+```
 
-- Storage: The vectors are stored locally in a FAISS index.
+1. Open the local URL displayed in the terminal (default: `http://localhost:8501`).
+2. In the sidebar, enter a standard YouTube video URL (containing `v=<VIDEO_ID>`) or a raw YouTube video ID.
+3. Click **Process Video** to fetch the transcript, compute embeddings, and build the FAISS index.
+4. Enter questions in the chat input at the bottom of the page to query the video content.
 
-- Retrieval: When you ask a question, the system finds the vectors most similar to your query.
+### Running the Notebook
 
-- Generation: The relevant text chunks + your question are sent to the LLM, which generates a natural language response.
+Open `RAG chatbot.ipynb` in Jupyter or VS Code to inspect or run each stage of the pipeline independently (Document Ingestion, Text Splitting, Embedding and Vector Storage, Retrieval, Augmentation, Generation, and LCEL Chain composition).
 
+### Dev Container / GitHub Codespaces
 
+The repository includes `.devcontainer/devcontainer.json` based on `mcr.microsoft.com/devcontainers/python:1-3.11-bookworm`. It automatically installs `requirements.txt`, forwards port `8501`, and launches `streamlit run app.py`. Note that local Ollama connectivity must still be available to the container if running `OllamaEmbeddings` inside a Dev Container.
 
+---
+
+## Technical Notes
+
+- **Caption Requirement:** Transcript extraction relies on English captions (`languages=['en']`). Videos without English captions will raise a fetch error.
+- **URL Parsing:** `app.py` extracts the video ID by splitting on `v=` and `&`. For shortened links (such as `youtu.be/<ID>`), paste the raw `<ID>` directly into the input field.
+- **Session Scope:** The FAISS vector store and chat history are stored in Streamlit `st.session_state` and are reset when the browser session restarts or a new video is processed.
+- **Manual Transcript Input:** The sidebar includes a `manual_transcript` text area widget for future fallback support; the current processing path reads exclusively from `YouTubeTranscriptApi` when a URL or video ID is submitted.
